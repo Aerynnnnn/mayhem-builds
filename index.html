@@ -146,7 +146,7 @@ section.block h3 small { font-family: var(--font-body); font-weight: 400; font-s
 .gem.prismatic { background: linear-gradient(135deg, var(--prism-a), var(--prism-b), var(--prism-c)); }
 .rar { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: capitalize; }
 .new { font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--accent-ink); background: var(--accent); border-radius: 3px; padding: 0 5px; }
-.aug .ad { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.aug .ad { color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .combo .more { font-size: 12.5px; font-weight: 600; text-decoration: none; align-self: flex-start; }
 .ctag.meme { background: color-mix(in srgb, var(--prism-a) 25%, var(--panel-2)); color: var(--prism-a); }
 .ctag.cool { background: color-mix(in srgb, var(--prism-b) 20%, var(--panel-2)); color: var(--prism-b); }
@@ -163,6 +163,10 @@ section.block h3 small { font-family: var(--font-body); font-weight: 400; font-s
 .srcs a:hover { color: var(--fg); }
 #cfilters .sep { width: 1px; background: var(--line); margin: 0 4px; }
 #cfilters .n { opacity: .7; font-variant-numeric: tabular-nums; }
+.cbitems { display: flex; flex-direction: column; gap: 6px; }
+.cbitems h5 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cbitems h5 small { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.cbitems .it { width: 32px; height: 32px; }
 .csearch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .csearch .search { flex: 1 1 260px; max-width: 420px; }
 #ccount { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -387,7 +391,7 @@ function renderDetail(c) {
     ${c.b ? buildHtml(c) : `<div class="fullbuild"><span>No item build data for ${esc(c.n)} this patch yet.</span>
       <a href="${esc(c.u)}" target="_blank" rel="noopener">Check the stats site ↗</a></div>`}
     ${c.cb.length ? `<section class="block" id="community-builds"><h3>Community builds <small>from YouTube creators and build sites</small></h3>
-      <div class="combos">${c.cb.map(x => cbHtml(x)).join('')}</div></section>` : ''}
+      <div class="combos">${c.cb.map(x => cbHtml(x, c, true)).join('')}</div></section>` : ''}
     ${c.c.length || c.cb.length ? '' : `<div class="none">No hand-picked augment combos for ${esc(c.n)} yet. The full stats page has the most picked augments for this patch.</div>`}
     ${block('Fun builds', 'off-meta, silly or secret-tech picks', fun)}
     ${block('Strongest combos', 'the augments that carry games', strong)}
@@ -398,15 +402,28 @@ function renderDetail(c) {
 
 const VIBES = { meme: 'Meme', cool: 'Cool tech', meta: 'Meta' };
 const PLAT = { reddit: 'Reddit', youtube: 'YouTube', tiktok: 'TikTok', twitch: 'Twitch', site: 'Guide' };
-function cbHtml(x, champ) {
-  const items = x.i.map(id => id.startsWith('?') ? `<span class="itxt">${esc(id.slice(1))}</span>` : itemImg(id)).join('');
+// Items for a community card: the source's own items if it named any, else the champion's most-picked core build + boots.
+function cbItems(x, champ) {
+  const nm = id => id.startsWith('?') ? id.slice(1) : (DATA.items[id]?.n || id);
+  const icon = id => id.startsWith('?') ? `<span class="itxt">${esc(id.slice(1))}</span>` : itemImg(id);
+  let ids = x.i, label = 'Items', note = 'named by the source';
+  if (!ids.length) {
+    const b = champ?.b; if (!b?.c?.[0]) return '';
+    ids = [...b.c[0].i, ...(b.bt[0] ? b.bt[0].i : [])].filter((v, k, a) => a.indexOf(v) === k);
+    label = 'Items'; note = `the source didn't list any: ${champ.n}'s most-picked build this patch`;
+  }
+  return `<div class="cbitems"><h5>${label} <small>${esc(note)}</small></h5>
+    <div class="irow">${ids.map(icon).join('')}</div>
+    <div class="inames">${ids.map(id => `<span>${esc(nm(id))}</span>`).join('')}</div></div>`;
+}
+function cbHtml(x, champ, inDetail) {
   return `<article class="combo cb">
-    <div class="cbh">${champ ? `<a class="cbch" href="#${esc(champ.id.toLowerCase())}"><img src="${champ.img}" alt="">${esc(champ.n)}</a>` : ''}
+    <div class="cbh">${champ && !inDetail ? `<a class="cbch" href="#${esc(champ.id.toLowerCase())}"><img src="${champ.img}" alt="">${esc(champ.n)}</a>` : ''}
       <span class="ctag ${esc(x.v)}">${esc(VIBES[x.v] || x.v)}</span></div>
     ${x.t ? `<h4 class="cbt">${esc(x.t)}</h4>` : ''}
     ${x.h ? `<p class="cbw">${esc(x.h)}</p>` : ''}
-    ${x.a.map(id => augHtml(id, !champ)).join('')}
-    ${items ? `<div class="irow">${items}</div>` : ''}
+    ${x.a.map(id => augHtml(id, !!inDetail)).join('')}
+    ${cbItems(x, champ)}
     <div class="srcs">${x.s.map(s => `<a href="${esc(s.u)}" target="_blank" rel="noopener"><b>${esc(PLAT[s.p] || s.p)}</b>${s.w ? ` · ${esc(s.w)}` : ''}${s.d ? ` · ${esc(s.d)}` : ''} ↗</a>`).join('')}</div>
   </article>`;
 }
